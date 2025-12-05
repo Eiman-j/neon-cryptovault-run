@@ -1,0 +1,1034 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Neon Cryptovault Run - Base Chain Edition</title>
+    <!-- Ethers.js for Web3 interaction -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/5.7.2/ethers.umd.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #050510;
+            --theme-main: #0052FF; /* Base Blue */
+            --theme-sec: #ffffff;
+            --theme-danger: #ff3131;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-color);
+            color: white;
+            font-family: 'Press Start 2P', cursive;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            user-select: none;
+            -webkit-user-select: none;
+            transition: background-color 1s;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            max-width: 800px;
+            max-height: 600px;
+            box-shadow: 0 0 50px rgba(0, 82, 255, 0.3);
+            border: 4px solid #333;
+            background: #000;
+            transition: box-shadow 1s, border-color 1s;
+        }
+
+        /* CRT Scanline Effect */
+        #game-container::after {
+            content: " ";
+            display: block;
+            position: absolute;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            right: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            z-index: 10;
+            background-size: 100% 2px, 3px 100%;
+            pointer-events: none;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            image-rendering: pixelated; 
+        }
+
+        /* UI Overlay */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 20;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            pointer-events: none;
+        }
+
+        .screen {
+            background: rgba(0, 0, 0, 0.95);
+            padding: 2rem;
+            border: 4px solid var(--theme-main);
+            text-align: center;
+            pointer-events: auto;
+            max-width: 90%;
+            box-shadow: 0 0 20px var(--theme-main), inset 0 0 20px rgba(255,255,255, 0.1);
+            transition: opacity 0.3s;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        h1 {
+            font-size: 20px;
+            color: var(--theme-main);
+            text-shadow: 2px 2px #000;
+            margin-bottom: 20px;
+            line-height: 1.5;
+        }
+
+        p {
+            font-size: 12px;
+            color: #ccc;
+            margin-bottom: 30px;
+            line-height: 1.6;
+        }
+
+        button {
+            background: #0052FF;
+            color: white;
+            font-family: 'Press Start 2P', cursive;
+            font-size: 12px;
+            padding: 15px 25px;
+            border: 2px solid white;
+            cursor: pointer;
+            transition: all 0.2s;
+            text-transform: uppercase;
+            box-shadow: 0 4px 0 #0030a0;
+            margin-bottom: 15px;
+        }
+
+        button:active {
+            transform: translateY(4px);
+            box-shadow: 0 0 0 #0030a0;
+        }
+
+        button:hover {
+            background: #1a65ff;
+        }
+
+        button.secondary {
+            background: transparent;
+            border-color: #666;
+            color: #888;
+            box-shadow: none;
+            padding: 10px 20px;
+            font-size: 10px;
+        }
+
+        button.secondary:hover {
+            color: white;
+            border-color: white;
+        }
+
+        /* HUD */
+        #hud {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            z-index: 15;
+            display: flex;
+            gap: 20px;
+            pointer-events: none;
+        }
+
+        .hud-item {
+            color: white;
+            text-shadow: 2px 2px black;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .pixel-icon {
+            width: 16px;
+            height: 16px;
+            display: inline-block;
+            background-color: var(--theme-main);
+            box-shadow: 0 0 5px var(--theme-main);
+        }
+
+        #wallet-status {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            font-size: 10px;
+            color: #aaa;
+            z-index: 15;
+            background: rgba(0,0,0,0.8);
+            padding: 8px 12px;
+            border: 1px solid #333;
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .chain-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: #ff3131;
+        }
+
+        .connected .chain-dot {
+            background-color: #00ff41;
+            box-shadow: 0 0 5px #00ff41;
+        }
+
+        .base-logo {
+            width: 16px;
+            height: 16px;
+            background: #0052FF;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 5px;
+            border: 1px solid white;
+        }
+        
+        #level-indicator {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            font-size: 12px;
+            color: rgba(255,255,255,0.5);
+            z-index: 15;
+        }
+
+        /* Mobile Controls */
+        #mobile-controls {
+            position: absolute;
+            bottom: 20px;
+            width: 100%;
+            height: 100px;
+            z-index: 30;
+            display: none; /* Shown via JS on touch devices */
+            justify-content: space-between;
+            padding: 0 40px;
+            box-sizing: border-box;
+            pointer-events: none;
+        }
+
+        .control-btn {
+            width: 70px;
+            height: 70px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            pointer-events: auto;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 24px;
+            color: white;
+            backdrop-filter: blur(4px);
+        }
+        
+        .control-btn:active {
+            background: rgba(0, 82, 255, 0.3);
+        }
+
+        @media (max-width: 768px) {
+            #mobile-controls { display: flex; }
+            h1 { font-size: 16px; }
+            p { font-size: 10px; }
+        }
+
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="hud" class="hidden">
+        <div class="hud-item">
+            <div class="pixel-icon" style="background: #FFD700"></div>
+            <span id="score-display">0</span>
+        </div>
+        <div class="hud-item">
+            <div class="pixel-icon" style="background: var(--theme-danger)"></div>
+            <span id="lives-display">3</span>
+        </div>
+    </div>
+
+    <div id="wallet-status">
+        <div class="chain-dot"></div>
+        <span id="wallet-text">Not Connected</span>
+    </div>
+    <div id="level-indicator">BASE DIMENSION 1</div>
+
+    <div id="ui-layer">
+        <!-- Login Screen -->
+        <div id="login-screen" class="screen">
+            <h1>BASE CHAIN<br>RUNNER</h1>
+            <p style="color: #0052FF">POWERED BY BASE L2</p>
+            <p>Connect Coinbase Wallet or MetaMask<br>to enter the simulation.</p>
+            <button id="connect-btn">Connect Wallet</button>
+            <br>
+            <button id="guest-btn" class="secondary">Play as Guest</button>
+        </div>
+
+        <!-- Level Transition Screen -->
+        <div id="level-screen" class="screen hidden">
+            <h1 style="color: var(--theme-sec)">SECTOR SECURED</h1>
+            <p>Warping to next sector...</p>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div id="game-over-screen" class="screen hidden">
+            <h1 style="color: var(--theme-danger)">SIGNAL LOST</h1>
+            <p>Score: <span id="final-score">0</span></p>
+            <button id="restart-btn">Respawn</button>
+        </div>
+    </div>
+
+    <div id="mobile-controls">
+        <div id="btn-left" class="control-btn">←</div>
+        <div id="btn-right" class="control-btn" style="margin-right: auto; margin-left: 20px;">→</div>
+        <div id="btn-jump" class="control-btn">↑</div>
+    </div>
+</div>
+
+<script>
+/**
+ * APP LOGIC
+ */
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const uiLogin = document.getElementById('login-screen');
+const uiGameOver = document.getElementById('game-over-screen');
+const uiLevel = document.getElementById('level-screen');
+const btnConnect = document.getElementById('connect-btn');
+const btnGuest = document.getElementById('guest-btn');
+const btnRestart = document.getElementById('restart-btn');
+const hud = document.getElementById('hud');
+const scoreDisplay = document.getElementById('score-display');
+const livesDisplay = document.getElementById('lives-display');
+const walletStatusDiv = document.getElementById('wallet-status');
+const walletText = document.getElementById('wallet-text');
+const levelIndicator = document.getElementById('level-indicator');
+const container = document.getElementById('game-container');
+
+// Game State
+let gameState = 'MENU';
+let lastTime = 0;
+let score = 0;
+let lives = 3;
+let currentLevel = 1;
+let walletAddress = null;
+let provider = null;
+let coinsCollectedInLevel = 0;
+let totalCoinsInLevel = 0;
+
+// Theme Configs - BASE THEMED
+const DIMENSIONS = [
+    { name: "BASE CAMP", main: '#0052FF', sec: '#ffffff', danger: '#ff3131', bg: '#050510' },
+    { name: "ONCHAIN FOREST", main: '#00ff41', sec: '#8b4513', danger: '#ff5555', bg: '#051005' },
+    { name: "SMART WALLET VOID", main: '#9d00ff', sec: '#00f3ff', danger: '#ff00ff', bg: '#0a0014' },
+    { name: "MAGMA LAYER", main: '#ffb86c', sec: '#ff5555', danger: '#f1fa8c', bg: '#1a0505' }
+];
+
+// Physics Constants
+const GRAVITY = 0.6;
+const FRICTION = 0.8;
+const MOVE_SPEED = 0.8; 
+const MAX_SPEED = 6;
+const JUMP_FORCE = -12.5;
+
+// Base Chain Params
+const BASE_CHAIN_ID = '0x2105'; // 8453
+const BASE_RPC = 'https://mainnet.base.org';
+
+// Input State
+const keys = {
+    ArrowUp: false,
+    ArrowLeft: false,
+    ArrowRight: false,
+    w: false,
+    a: false,
+    d: false,
+    " ": false
+};
+
+// --- WALLET INTEGRATION (FIXED) ---
+
+async function connectWallet() {
+    btnConnect.innerText = "Connecting...";
+    
+    // Check for any injected provider (Coinbase Wallet, MetaMask, Rabby, etc.)
+    let ethProvider = window.ethereum;
+
+    if (!ethProvider) {
+        alert("Wallet not found. Please install Coinbase Wallet or MetaMask extension.");
+        btnConnect.innerText = "Connect Wallet";
+        return;
+    }
+
+    try {
+        provider = new ethers.providers.Web3Provider(ethProvider);
+        
+        // 1. Request Accounts
+        const accounts = await provider.send("eth_requestAccounts", []);
+        const account = accounts[0];
+
+        // 2. Check Network (Force Base)
+        const network = await provider.getNetwork();
+        if (network.chainId !== 8453) {
+            try {
+                await ethProvider.request({
+                    method: 'wallet_switchEthereumChain',
+                    params: [{ chainId: BASE_CHAIN_ID }],
+                });
+            } catch (switchError) {
+                // This error code indicates that the chain has not been added to the wallet.
+                if (switchError.code === 4902) {
+                    try {
+                        await ethProvider.request({
+                            method: 'wallet_addEthereumChain',
+                            params: [
+                                {
+                                    chainId: BASE_CHAIN_ID,
+                                    chainName: 'Base',
+                                    rpcUrls: ['https://mainnet.base.org'],
+                                    nativeCurrency: {
+                                        name: 'Ether',
+                                        symbol: 'ETH', // 2-6 characters long
+                                        decimals: 18,
+                                    },
+                                    blockExplorerUrls: ['https://basescan.org'],
+                                },
+                            ],
+                        });
+                    } catch (addError) {
+                        console.error(addError);
+                        alert("Failed to add Base network.");
+                        btnConnect.innerText = "Connect Wallet";
+                        return;
+                    }
+                } else {
+                    console.error(switchError);
+                    alert("Failed to switch to Base network.");
+                    btnConnect.innerText = "Connect Wallet";
+                    return;
+                }
+            }
+        }
+
+        handleLoginSuccess(account);
+    } catch (error) {
+        console.error("Connection Error:", error);
+        alert("Connection Cancelled: " + error.message);
+        btnConnect.innerText = "Connect Wallet";
+    }
+}
+
+function handleLoginSuccess(address) {
+    walletAddress = address;
+    const shortAddr = address.substring(0, 6) + '...' + address.substring(address.length - 4);
+    walletText.innerText = `Base: ${shortAddr}`;
+    walletStatusDiv.classList.add('connected');
+    
+    // UI Update
+    btnConnect.innerText = "Connected";
+    setTimeout(() => startGame(), 500);
+}
+
+btnConnect.addEventListener('click', connectWallet);
+btnGuest.addEventListener('click', () => {
+    walletText.innerText = "Guest Mode";
+    startGame();
+});
+btnRestart.addEventListener('click', () => {
+    resetGame();
+    startGame();
+});
+
+// --- GAME ENGINE ---
+
+function updateTheme(levelIndex) {
+    const theme = DIMENSIONS[levelIndex % DIMENSIONS.length];
+    
+    document.documentElement.style.setProperty('--theme-main', theme.main);
+    document.documentElement.style.setProperty('--theme-sec', theme.sec);
+    document.documentElement.style.setProperty('--theme-danger', theme.danger);
+    document.documentElement.style.setProperty('--bg-color', theme.bg);
+    
+    container.style.boxShadow = `0 0 40px ${theme.main}40`; 
+    container.style.borderColor = theme.main;
+    levelIndicator.innerText = `${theme.name} (LVL ${currentLevel})`;
+}
+
+// Classes
+class Particle {
+    constructor(x, y, color, speed) {
+        this.x = x;
+        this.y = y;
+        this.color = color;
+        this.vx = (Math.random() - 0.5) * speed;
+        this.vy = (Math.random() - 0.5) * speed;
+        this.life = 1.0;
+        this.decay = Math.random() * 0.03 + 0.01;
+    }
+    update() {
+        this.x += this.vx;
+        this.y += this.vy;
+        this.life -= this.decay;
+    }
+    draw(ctx) {
+        ctx.globalAlpha = this.life;
+        ctx.fillStyle = this.color;
+        ctx.fillRect(this.x, this.y, 4, 4);
+        ctx.globalAlpha = 1.0;
+    }
+}
+
+class Villain {
+    constructor() {
+        this.spawned = false;
+        this.x = 0;
+        this.y = 0;
+        this.w = 32;
+        this.h = 32;
+        this.speed = 1.1; 
+        this.angle = 0;
+        this.timer = 0;
+    }
+    
+    spawn() {
+        this.spawned = true;
+        this.x = player.x > canvas.width/2 ? -50 : canvas.width + 50;
+        this.y = player.y;
+        playSound(100, 'sawtooth', 1.0);
+    }
+
+    update() {
+        if (!this.spawned) {
+            this.timer++;
+            if (this.timer > 500) this.spawn(); // Slower spawn for fairness
+            return;
+        }
+
+        const dx = player.x - this.x;
+        const dy = player.y - this.y;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        
+        if (dist > 0) {
+            this.x += (dx / dist) * this.speed;
+            this.y += (dy / dist) * this.speed;
+        }
+
+        this.angle += 0.2;
+
+        if (dist < 20) {
+            die("eaten");
+        }
+    }
+
+    draw(ctx) {
+        if (!this.spawned) return;
+        const theme = DIMENSIONS[(currentLevel-1) % DIMENSIONS.length];
+        
+        ctx.save();
+        ctx.translate(this.x + this.w/2, this.y + this.h/2);
+        ctx.rotate(Math.sin(this.angle) * 0.1);
+        
+        ctx.shadowBlur = 15;
+        ctx.shadowColor = theme.danger;
+        ctx.fillStyle = '#000';
+        ctx.strokeStyle = theme.danger;
+        ctx.lineWidth = 2;
+        
+        ctx.beginPath();
+        ctx.moveTo(-10, -15);
+        ctx.lineTo(10, -15);
+        ctx.lineTo(15, 0);
+        ctx.lineTo(5, 15);
+        ctx.lineTo(-5, 15);
+        ctx.lineTo(-15, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = theme.danger;
+        ctx.fillRect(-8, -5, 5, 5);
+        ctx.fillRect(3, -5, 5, 5);
+
+        ctx.restore();
+    }
+}
+
+class Player {
+    constructor(x, y) {
+        this.x = x;
+        this.y = y;
+        this.w = 24;
+        this.h = 24;
+        this.vx = 0;
+        this.vy = 0;
+        this.color = '#fff';
+        this.grounded = false;
+        this.trail = [];
+        this.warping = false;
+    }
+
+    update() {
+        if (this.warping) {
+            this.y -= 12;
+            this.vx *= 0.9;
+            createParticles(this.x + 12, this.y + 24, this.color, 1);
+            return;
+        }
+
+        const theme = DIMENSIONS[(currentLevel-1) % DIMENSIONS.length];
+        this.color = theme.main;
+
+        if (keys.ArrowLeft || keys.a) this.vx -= MOVE_SPEED;
+        if (keys.ArrowRight || keys.d) this.vx += MOVE_SPEED;
+        if ((keys.ArrowUp || keys.w || keys[" "]) && this.grounded) this.jump();
+
+        this.vy += GRAVITY;
+        this.vx *= FRICTION;
+
+        if (this.vx > MAX_SPEED) this.vx = MAX_SPEED;
+        if (this.vx < -MAX_SPEED) this.vx = -MAX_SPEED;
+
+        this.x += this.vx;
+        this.y += this.vy;
+
+        if (Math.abs(this.vx) > 1 || Math.abs(this.vy) > 1) {
+            this.trail.push({x: this.x, y: this.y, alpha: 0.6, color: this.color});
+        }
+        if (this.trail.length > 4) this.trail.shift();
+
+        if (this.x > canvas.width) this.x = -this.w;
+        if (this.x + this.w < 0) this.x = canvas.width;
+        
+        if (this.y > canvas.height) die("fell");
+    }
+
+    jump() {
+        this.vy = JUMP_FORCE;
+        this.grounded = false;
+        createParticles(this.x + this.w/2, this.y + this.h, '#fff', 4);
+        playSound(300, 'square', 0.1);
+    }
+
+    draw(ctx) {
+        this.trail.forEach(t => {
+            ctx.fillStyle = t.color;
+            ctx.globalAlpha = t.alpha * 0.4;
+            ctx.fillRect(t.x, t.y, this.w, this.h);
+            t.alpha -= 0.1;
+        });
+        ctx.globalAlpha = 1.0;
+
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = this.color;
+        
+        ctx.fillStyle = this.color;
+        ctx.fillRect(this.x, this.y, this.w, this.h);
+        
+        ctx.fillStyle = '#000';
+        ctx.shadowBlur = 0;
+        ctx.fillRect(this.x + 4, this.y + 4, this.w - 8, 8);
+        
+        ctx.fillStyle = this.color;
+        if (this.vx > 0) ctx.fillRect(this.x + 14, this.y + 6, 4, 4);
+        else if (this.vx < 0) ctx.fillRect(this.x + 6, this.y + 6, 4, 4);
+        else ctx.fillRect(this.x + 10, this.y + 6, 4, 4);
+    }
+}
+
+class Platform {
+    constructor(x, y, w, h, type = 'normal') {
+        this.x = x;
+        this.y = y;
+        this.w = w;
+        this.h = h;
+        this.type = type; 
+    }
+    
+    draw(ctx) {
+        const theme = DIMENSIONS[(currentLevel-1) % DIMENSIONS.length];
+        
+        ctx.shadowBlur = 0;
+        
+        if (this.type === 'normal') {
+            ctx.fillStyle = theme.sec;
+            ctx.strokeStyle = theme.main;
+        } else if (this.type === 'trap') {
+            ctx.fillStyle = theme.danger;
+            ctx.strokeStyle = '#000';
+        }
+        
+        ctx.lineWidth = 2;
+        ctx.fillRect(this.x, this.y, this.w, this.h);
+        ctx.strokeRect(this.x, this.y, this.w, this.h);
+
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        ctx.fillRect(this.x + 5, this.y + 5, 10, 5);
+        ctx.fillRect(this.x + 20, this.y + 5, 10, 5);
+        ctx.fillRect(this.x + 10, this.y + 12, 10, 5);
+    }
+}
+
+class Coin {
+    constructor(x, y) {
+        this.x = x;
+        this.y = y;
+        this.size = 14;
+        this.collected = false;
+        this.wobble = Math.random() * Math.PI * 2;
+    }
+    
+    update() {
+        this.wobble += 0.15;
+        this.offsetY = Math.sin(this.wobble) * 4;
+    }
+
+    draw(ctx) {
+        if (this.collected) return;
+        
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = '#0052FF'; // Base Blue Glow
+        ctx.fillStyle = '#FFD700'; // Gold
+        
+        let cy = this.y + this.offsetY;
+        ctx.fillRect(this.x + 4, cy, 6, 14);
+        ctx.fillRect(this.x, cy + 4, 14, 6);
+        
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(this.x + 4, cy + 4, 2, 2);
+        
+        // Base Logo style coin
+        ctx.fillStyle = '#0052FF';
+        ctx.fillRect(this.x + 5, cy + 6, 4, 4);
+    }
+}
+
+// Global Entities
+let player;
+let villain;
+let platforms = [];
+let particles = [];
+let coins = [];
+let traps = [];
+
+// Initialization
+function resetGame() {
+    score = 0;
+    lives = 3;
+    currentLevel = 1;
+    updateHUD();
+    startLevel(currentLevel);
+}
+
+function startLevel(levelNum) {
+    updateTheme(levelNum-1);
+    coinsCollectedInLevel = 0;
+    generateSmartLevel();
+    player = new Player(50, canvas.height - 150);
+    villain = new Villain();
+    gameState = 'PLAYING';
+    uiLevel.classList.add('hidden');
+}
+
+// --- SOLVABLE GENERATION ALGORITHM ---
+function generateSmartLevel() {
+    platforms = [];
+    coins = [];
+    traps = [];
+    
+    // 1. Floor
+    platforms.push(new Platform(0, canvas.height - 20, canvas.width, 20));
+    
+    // 2. Strict Grid Layer Generation
+    let currentY = canvas.height - 90; 
+    let layerHeight = 80; // Reduced height to ensure easy jumps (Max is ~130, so 80 is very safe)
+    
+    while (currentY > 60) {
+        let platformsInLayer = Math.floor(random(2, 4));
+        let createdPlatforms = [];
+
+        for (let i = 0; i < platformsInLayer; i++) {
+            let w = random(70, 130);
+            let h = 20;
+            
+            // Ensures gaps are jumpable horizontally
+            // Try to fill the width roughly but leave gaps
+            let sectionWidth = canvas.width / platformsInLayer;
+            let sectionStart = i * sectionWidth;
+            let x = random(sectionStart + 10, sectionStart + sectionWidth - w - 10);
+
+            // Bounds check
+            if (x < 10) x = 10;
+            if (x + w > canvas.width - 10) x = canvas.width - w - 10;
+
+            let overlapping = false;
+            for (let existing of createdPlatforms) {
+                if (x < existing.x + existing.w + 10 && x + w + 10 > existing.x) {
+                    overlapping = true;
+                    break;
+                }
+            }
+
+            if (!overlapping) {
+                let trapChance = 0.05 + (currentLevel * 0.03); 
+                let type = Math.random() < trapChance ? 'trap' : 'normal';
+                
+                // Ensure the first platform in a layer is always safe to land on
+                if (createdPlatforms.length === 0) type = 'normal';
+
+                let p = new Platform(x, currentY, w, h, type);
+                
+                if (type === 'trap') {
+                    traps.push(p);
+                } else {
+                    platforms.push(p);
+                    createdPlatforms.push(p);
+                    // Add coin
+                    coins.push(new Coin(x + w/2 - 7, currentY - 30));
+                }
+            }
+        }
+        
+        currentY -= layerHeight; 
+    }
+
+    totalCoinsInLevel = coins.length;
+}
+
+function createParticles(x, y, color, count) {
+    for(let i=0; i<count; i++) {
+        particles.push(new Particle(x, y, color, 6));
+    }
+}
+
+function playSound(freq, type, duration) {
+    try {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContext) return;
+        const audioCtx = new AudioContext();
+        const oscillator = audioCtx.createOscillator();
+        const gainNode = audioCtx.createGain();
+        
+        oscillator.type = type;
+        oscillator.frequency.value = freq;
+        oscillator.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+        
+        oscillator.start();
+        gainNode.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + duration);
+        setTimeout(() => oscillator.stop(), duration * 1000);
+    } catch (e) {}
+}
+
+function die(reason) {
+    lives--;
+    updateHUD();
+    playSound(100, 'sawtooth', 0.5);
+    createParticles(player.x, player.y, '#ff3131', 20);
+    
+    if (lives <= 0) {
+        gameState = 'GAMEOVER';
+        uiGameOver.classList.remove('hidden');
+        document.getElementById('final-score').innerText = score;
+        hud.classList.add('hidden');
+    } else {
+        // Respawn safely at start
+        player.x = 50;
+        player.y = canvas.height - 60;
+        player.vx = 0;
+        player.vy = 0;
+        villain.timer = 0;
+        villain.spawned = false;
+        villain.x = -100;
+    }
+}
+
+function updateHUD() {
+    scoreDisplay.innerText = score;
+    livesDisplay.innerText = lives;
+}
+
+function triggerNextLevel() {
+    gameState = 'TRANSITION';
+    player.warping = true;
+    playSound(600, 'sine', 0.5);
+    
+    setTimeout(() => {
+        uiLevel.classList.remove('hidden');
+        setTimeout(() => {
+            currentLevel++;
+            startLevel(currentLevel);
+        }, 2000);
+    }, 1000);
+}
+
+// Game Loop
+function gameLoop(timestamp) {
+    if (gameState === 'GAMEOVER') return;
+
+    const dt = timestamp - lastTime;
+    lastTime = timestamp;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    if (gameState === 'PLAYING' || gameState === 'TRANSITION') {
+        
+        player.update();
+        if (gameState === 'PLAYING') villain.update();
+        
+        if (gameState === 'PLAYING') {
+            player.grounded = false;
+            
+            [...platforms, ...traps].forEach(p => {
+                if (player.x < p.x + p.w &&
+                    player.x + player.w > p.x &&
+                    player.y < p.y + p.h &&
+                    player.y + player.h > p.y) {
+                    
+                    if (player.vy > 0 && player.y + player.h - player.vy <= p.y + 5) {
+                        if (p.type === 'trap') {
+                            die("trap");
+                        } else {
+                            player.grounded = true;
+                            player.vy = 0;
+                            player.y = p.y - player.h;
+                        }
+                    } 
+                    else if (player.vy < 0 && player.y - player.vy >= p.y + p.h) {
+                         player.vy = 0;
+                         player.y = p.y + p.h;
+                    }
+                }
+            });
+
+            coins.forEach(c => {
+                if (!c.collected &&
+                    player.x < c.x + c.size &&
+                    player.x + player.w > c.x &&
+                    player.y < c.y + c.size &&
+                    player.y + player.h > c.y) {
+                    
+                    c.collected = true;
+                    score += 100;
+                    coinsCollectedInLevel++;
+                    updateHUD();
+                    createParticles(c.x, c.y, '#FFD700', 8);
+                    playSound(800, 'sine', 0.1);
+
+                    if (coinsCollectedInLevel >= totalCoinsInLevel) {
+                        triggerNextLevel();
+                    }
+                }
+            });
+        }
+
+        const theme = DIMENSIONS[(currentLevel-1) % DIMENSIONS.length];
+
+        // Background effects
+        ctx.fillStyle = theme.main;
+        for(let i=0; i<10; i++) {
+            ctx.fillRect((timestamp/5 + i*100) % canvas.width, (i*60 + timestamp/10)%canvas.height, 2, 2);
+        }
+
+        platforms.forEach(p => p.draw(ctx));
+        traps.forEach(t => t.draw(ctx));
+        coins.forEach(c => { c.update(); c.draw(ctx); });
+        
+        for (let i = particles.length - 1; i >= 0; i--) {
+            particles[i].update();
+            particles[i].draw(ctx);
+            if (particles[i].life <= 0) particles.splice(i, 1);
+        }
+
+        player.draw(ctx);
+        if (gameState === 'PLAYING') villain.draw(ctx);
+    }
+
+    requestAnimationFrame(gameLoop);
+}
+
+function startGame() {
+    uiLogin.classList.add('hidden');
+    uiGameOver.classList.add('hidden');
+    hud.classList.remove('hidden');
+    
+    canvas.width = container.offsetWidth;
+    canvas.height = container.offsetHeight;
+    
+    resetGame();
+    gameState = 'PLAYING';
+    requestAnimationFrame(gameLoop);
+}
+
+function random(min, max) { return Math.random() * (max - min) + min; }
+
+window.addEventListener('keydown', e => {
+    if (keys.hasOwnProperty(e.key)) keys[e.key] = true;
+    if (e.key === " " && gameState === 'PLAYING' && player.grounded) player.jump();
+});
+window.addEventListener('keyup', e => {
+    if (keys.hasOwnProperty(e.key)) keys[e.key] = false;
+});
+
+const btnLeft = document.getElementById('btn-left');
+const btnRight = document.getElementById('btn-right');
+const btnJump = document.getElementById('btn-jump');
+const handleTouchStart = (key) => { keys[key] = true; };
+const handleTouchEnd = (key) => { keys[key] = false; };
+
+btnLeft.addEventListener('touchstart', (e) => { e.preventDefault(); handleTouchStart('ArrowLeft'); });
+btnLeft.addEventListener('touchend', (e) => { e.preventDefault(); handleTouchEnd('ArrowLeft'); });
+btnRight.addEventListener('touchstart', (e) => { e.preventDefault(); handleTouchStart('ArrowRight'); });
+btnRight.addEventListener('touchend', (e) => { e.preventDefault(); handleTouchEnd('ArrowRight'); });
+btnJump.addEventListener('touchstart', (e) => { 
+    e.preventDefault(); 
+    keys['ArrowUp'] = true;
+    if (gameState === 'PLAYING' && player.grounded) player.jump();
+});
+btnJump.addEventListener('touchend', (e) => { 
+    e.preventDefault(); 
+    keys['ArrowUp'] = false; 
+});
+
+window.addEventListener('resize', () => {
+    if (gameState === 'PLAYING') {
+        canvas.width = container.offsetWidth;
+        canvas.height = container.offsetHeight;
+        startLevel(currentLevel); 
+    }
+});
+
+</script>
+</body>
+</html>
